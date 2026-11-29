@@ -1,6 +1,6 @@
 # MindSpace | Mental health support chatbot
 
-FastAPI + JavaScript + Gemini API + TF-IDF retrieval (RAG) + SQLite/Chart.js,
+FastAPI + JavaScript + Gemini API + document-based RAG (MiniLM + FAISS) + SQLite/Chart.js,
 with an optional local DialoGPT response fallback and optional RoBERTa
 sentiment inference. This is a **non-clinical student demonstration**, not
 therapy, a depression diagnosis or validated crisis-risk assessment.
@@ -9,11 +9,11 @@ therapy, a depression diagnosis or validated crisis-risk assessment.
 
 - **Generation:** Gemini API (subject to provider's pricing, quota and privacy
   terms), or optional local pretrained DialoGPT-small when Gemini fails.
-- **Retrieval:** TF-IDF/cosine similarity over seven concise, curated public
-  WHO/NHS/NIMH summaries in `knowledge/resources.json`, optionally
-  sentence-embedding retrieval (`requirements-rag-embeddings.txt`,
-  `RAG_BACKEND=semantic`). Retrieved notes are attached as optional Gemini
-  context; the API has `rag_info` diagnostics and a separate admin RAG Inspector.
+- **Retrieval:** PDF, HTML, TXT and Markdown documents are parsed, split into
+  overlapping chunks, embedded with `sentence-transformers/all-MiniLM-L6-v2`,
+  and indexed in a local FAISS vector store. Relevant chunks are attached as
+  optional Gemini context; the API exposes `rag_info` diagnostics and an admin
+  RAG Inspector.
 - **Sentiment:** VADER's compound lexicon score by default. Optional
   three-class RoBERTa with a separately defined polarity score. These do **not**
   measure mental health, depression, distress or user satisfaction.
@@ -26,6 +26,10 @@ therapy, a depression diagnosis or validated crisis-risk assessment.
 # If the virtual environment already exists, activate it instead:
 .\.venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
+# Install document parsing, chunking, MiniLM and FAISS dependencies:
+python -m pip install -r requirements-rag-embeddings.txt
+# Download sources, chunk, embed and build the local vector index:
+python ingest_documents.py
 # Only for optional local DialoGPT fallback:
 python -m pip install -r requirements-local.txt
 # First-time setup only: Copy-Item .env.example .env
@@ -40,6 +44,21 @@ The admin page and stats API are **not password protected**. SQLite stores
 chat messages as plaintext, and Gemini receives messages when enabled.
 **Use fictional data locally**. Do not deploy for real patient use or collect
 private conversations without consent/security/access controls.
+
+
+## Document-based RAG pipeline
+
+Document ingestion and query-time retrieval are separate steps.
+
+Run `python ingest_documents.py` after installing `requirements-rag-embeddings.txt`. The script downloads the seed sources listed in `knowledge/sources.json` into `knowledge/documents/`. You can also place PDF, HTML, TXT or Markdown documents in that folder.
+
+PyMuPDF extracts PDF text page by page and BeautifulSoup extracts the main HTML content. LangChain's `RecursiveCharacterTextSplitter` creates 1,000-character chunks with 200-character overlap while preserving source metadata such as title, publisher, filename, URL and page number.
+
+`sentence-transformers/all-MiniLM-L6-v2` embeds each chunk on CPU. FAISS `IndexFlatIP` stores normalized vectors; for normalized vectors, inner product is equivalent to cosine similarity. The index and chunk metadata are saved under `knowledge/vector_store/`, which is ignored by Git because it can be rebuilt.
+
+At query time, `rag.py` embeds the user's query with the same MiniLM model, searches FAISS and returns up to three chunks above `RAG_MIN_SIMILARITY` (default `0.30`). `main2.py` attaches retrieved passages to Gemini's prompt. Crisis handling runs before retrieval; the DialoGPT fallback is not described as grounded in retrieved passages.
+
+Rebuild from documents already present locally with `python ingest_documents.py --local-only`. Refresh the seed downloads with `python ingest_documents.py --force-download`.
 
 ## How to enable OPTIONAL RoBERTa sentiment
 
