@@ -2,7 +2,7 @@
 
 FastAPI + JavaScript + Gemini API + document-based RAG (MiniLM + FAISS) + SQLite/Chart.js,
 with an optional local DialoGPT response fallback and optional RoBERTa
-sentiment inference. This is a **non-clinical student demonstration**, not
+sentiment inference. This is a **non-clinical demonstration**, not
 therapy, a depression diagnosis or validated crisis-risk assessment.
 
 ## Main components

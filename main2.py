@@ -111,33 +111,58 @@ def recent_chat_context(user_id):
     return list(reversed(rows))
 
 
+
 @lru_cache(maxsize=1)
 def get_local_dialogpt():
-    """Load the model only if Gemini fails; cache it for later replies.
-
-    The first use downloads weights unless they are already cached.
-    """
+    """Load DialoGPT exclusively from locally cached model files."""
     from transformers import AutoModelForCausalLM, AutoTokenizer
 
     model_name = "microsoft/DialoGPT-small"
-    tokenizer = AutoTokenizer.from_pretrained(model_name)
-    model = AutoModelForCausalLM.from_pretrained(model_name)
+
+    tokenizer = AutoTokenizer.from_pretrained(
+        model_name,
+        local_files_only=True
+    )
+
+    model = AutoModelForCausalLM.from_pretrained(
+        model_name,
+        local_files_only=True
+    )
+
     model.eval()
     return tokenizer, model
 
 
-def generate_local_reply(message, previous_turns):
+
+def generate_local_reply(message, previous_turns,references=None):
     """Pretrained DialoGPT inference; no fine-tuning or clinical guarantees."""
     import torch
 
     tokenizer, model = get_local_dialogpt()
     eos = tokenizer.eos_token
     # Build a little dialogue context from the last few stored turns.
-    context = "".join(
+    # Previous conversation history
+    history = "".join(
         f"{user}{eos}{assistant}{eos}"
         for user, assistant in previous_turns
-    ) + f"{message}{eos}"
-    input_ids = tokenizer.encode(context, return_tensors="pt")[:, -600:]
+    )
+
+    # Retrieved knowledge from the RAG pipeline
+    rag_context = reference_context(references or [])
+
+    # Combine history, retrieved knowledge and latest query
+    context = (
+        history
+        + f"Relevant reference information:\n{rag_context}{eos}"
+        + f"User: {message}{eos}"
+        + "Assistant:"
+    )
+
+    input_ids = tokenizer.encode(
+        context,
+        return_tensors="pt"
+    )[:, -600:]
+    
     # Explicit attention mask is needed because DialoGPT uses EOS as its pad token.
     # The input is unpadded, so every provided token is part of the context.
     attention_mask = torch.ones_like(input_ids)
@@ -156,7 +181,7 @@ def generate_local_reply(message, previous_turns):
     return tokenizer.decode(response_ids, skip_special_tokens=True).strip()
 
 
-async def local_fallback(message, previous_turns):
+async def local_fallback(message, previous_turns,references=None):
     """Return an explicitly labelled offline response, or clear failure."""
     enabled = os.getenv("ENABLE_DIALOGPT_FALLBACK", "true").strip().lower()
     if enabled in ("false", "0", "no", "off"):
@@ -167,7 +192,7 @@ async def local_fallback(message, previous_turns):
     try:
         # Model inference can be slow on a laptop; don't block FastAPI's event loop.
         reply = await run_in_threadpool(
-            generate_local_reply, message, previous_turns
+            generate_local_reply, message, previous_turns,references
         )
         if reply:
             return reply, "dialogpt_fallback"
@@ -232,7 +257,7 @@ async def generate_reply(message, previous_turns, references=None):
     else:
         logger.info("No Gemini key found; using local fallback if available.")
 
-    return await local_fallback(message, previous_turns)
+    return await local_fallback(message, previous_turns, references)
 
 @app.post("/chat")
 async def chat(chat_request: ChatRequest):
@@ -441,3 +466,5 @@ def dashboard_page():
 if __name__ == "__main__":
     import uvicorn
     uvicorn.run("main2:app", host="127.0.0.1", port=8000, reload=True)
+
+#python -c "from main2 import get_local_dialogpt; get_local_dialogpt(); print('DialoGPT downloaded and loaded successfully')" --> for loading dialoggpt locally
