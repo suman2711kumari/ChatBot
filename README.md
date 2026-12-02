@@ -1,179 +1,299 @@
-# MindSpace | Mental health support chatbot
+#  MindSpace | AI-Powered Mental Health Support Chatbot
 
-FastAPI + JavaScript + Gemini API + TF-IDF retrieval (RAG) + SQLite/Chart.js,
-with an optional local DialoGPT response fallback and optional RoBERTa
-sentiment inference. This is a **non-clinical student demonstration**, not
-therapy, a depression diagnosis or validated crisis-risk assessment.
+MindSpace is an AI-powered mental health support chatbot that combines conversational AI, Natural Language Processing (NLP), Retrieval-Augmented Generation (RAG), and sentiment analysis to provide contextual conversations and relevant self-help resources.
 
-## Main components
+The application integrates Google's Gemini API for response generation, a local DialoGPT fallback, a document-based RAG pipeline, and a RoBERTa sentiment classifier. It also features an interactive admin dashboard for monitoring chatbot activity and visualizing sentiment trends.
 
-- **Generation:** Gemini API (subject to provider's pricing, quota and privacy
-  terms), or optional local pretrained DialoGPT-small when Gemini fails.
-- **Retrieval:** TF-IDF/cosine similarity over seven concise, curated public
-  WHO/NHS/NIMH summaries in `knowledge/resources.json`, optionally
-  sentence-embedding retrieval (`requirements-rag-embeddings.txt`,
-  `RAG_BACKEND=semantic`). Retrieved notes are attached as optional Gemini
-  context; the API has `rag_info` diagnostics and a separate admin RAG Inspector.
-- **Sentiment:** VADER's compound lexicon score by default. Optional
-  three-class RoBERTa with a separately defined polarity score. These do **not**
-  measure mental health, depression, distress or user satisfaction.
-- **Analytics:** last 24h message count, distinct users, generator usage,
-  and a sentiment trend that **never averages different models together**.
+##  Key Features
 
-## Run in VS Code (Windows)
+- **AI-Powered Conversations:** Generates contextual responses using Google's Gemini API.
+- **Fallback Response Generation:** Uses pretrained DialoGPT-small locally when Gemini is unavailable.
+- **Document-Based RAG:** Retrieves relevant information from curated mental health resources using MiniLM embeddings and FAISS.
+- **Document Processing:** Supports PDF, HTML, TXT, and Markdown document ingestion.
+- **Intelligent Text Chunking:** Splits documents into smaller overlapping chunks for efficient retrieval.
+- **RoBERTa Sentiment Analysis:** Classifies user messages into negative, neutral, and positive sentiment categories.
+- **Admin Dashboard:** Displays active users, message statistics, average sentiment, and response model usage.
+- **Sentiment Visualization:** Uses Chart.js to display sentiment trends over time.
+- **RAG Inspector:** Previews retrieved document chunks, metadata, and similarity scores.
+- **SQLite Database:** Stores conversation records, generated responses, and sentiment information.
 
-```powershell
-# If the virtual environment already exists, activate it instead:
-.\.venv\Scripts\Activate.ps1
-python -m pip install -r requirements.txt
-# Only for optional local DialoGPT fallback:
-python -m pip install -r requirements-local.txt
-# First-time setup only: Copy-Item .env.example .env
-python main2.py
+## 🛠️ Tech Stack
+
+| Category | Technologies |
+|---|---|
+| Backend | Python, FastAPI |
+| Frontend | HTML, CSS, JavaScript |
+| Primary AI Model | Google Gemini API |
+| Fallback Language Model | DialoGPT-small |
+| Sentiment Analysis | RoBERTa |
+| Embedding Model | Sentence Transformers (all-MiniLM-L6-v2) |
+| Vector Search | FAISS |
+| Document Processing | PyMuPDF, BeautifulSoup |
+| Text Chunking | LangChain RecursiveCharacterTextSplitter |
+| Database | SQLite |
+| Data Visualization | Chart.js |
+| Testing | Pytest, HTTPX |
+
+##  System Architecture
+
+### 1. AI Response Generation
+
+MindSpace uses a primary and fallback response-generation mechanism.
+
+- **Primary Model:** Gemini API generates contextual responses using the user's message and relevant retrieved knowledge.
+- **Fallback Model:** Pretrained DialoGPT-small generates responses locally when Gemini is unavailable.
+
+Both response-generation paths can use the retrieved knowledge context.
+
+### 2. Retrieval-Augmented Generation (RAG)
+
+MindSpace implements a document-based RAG pipeline to retrieve relevant information from curated mental health resources.
+
+**RAG Pipeline:**
+
+1. **Document Ingestion:** Loads PDF, HTML, TXT, and Markdown documents.
+2. **Text Extraction:** Extracts textual content from the uploaded or configured resources.
+3. **Text Chunking:** Uses LangChain's `RecursiveCharacterTextSplitter` to divide documents into smaller chunks.
+4. **Embedding Generation:** Converts text chunks into numerical vector representations using `all-MiniLM-L6-v2`.
+5. **Vector Indexing:** Stores normalized embeddings in a FAISS `IndexFlatIP` index.
+6. **Similarity Search:** Converts the user's query into an embedding and retrieves relevant document chunks using FAISS.
+7. **Context Integration:** Supplies retrieved information to the response-generation model to improve contextual relevance.
+
+**Retrieval Configuration:**
+
+| Parameter | Configuration |
+|---|---|
+| Embedding Model | all-MiniLM-L6-v2 |
+| Vector Store | FAISS |
+| Index Type | IndexFlatIP |
+| Chunk Size | 1000 characters |
+| Chunk Overlap | 200 characters |
+| Retrieval Count | Top 3 chunks |
+| Similarity Threshold | 0.30 |
+
+The current knowledge base includes curated resources such as WHO's *Doing What Matters in Times of Stress* and NIMH's *Caring for Your Mental Health*.
+
+### 3. RoBERTa Sentiment Analysis
+
+MindSpace uses a pretrained transformer-based RoBERTa model to analyze the sentiment of user messages.
+
+**Model:** `cardiffnlp/twitter-roberta-base-sentiment-latest`
+
+The classifier predicts three sentiment categories:
+
+- Negative
+- Neutral
+- Positive
+
+The model produces three logits, which are converted into probabilities using the Softmax function.
+
+**Sentiment Score Calculation:**
+
+The application calculates a polarity score using:
+
+`sentiment_score = P(positive) - P(negative)`
+
+The resulting score ranges from -1 to +1.
+
+**Example:**
+
+| Sentiment | Probability |
+|---|---:|
+| Negative | 0.80 |
+| Neutral | 0.15 |
+| Positive | 0.05 |
+
+`Sentiment Score = 0.05 - 0.80 = -0.75`
+
+The predicted sentiment label corresponds to the class with the highest probability.
+
+The pretrained model performs local inference without requiring additional model training or fine-tuning.
+
+### 4. Admin Dashboard & Analytics
+
+MindSpace includes an interactive admin dashboard that provides insights into chatbot activity.
+
+**Dashboard Features:**
+
+- Total active users within the last 24 hours.
+- Total messages received.
+- Average sentiment score.
+- Hourly sentiment trends.
+- Response-generation model usage.
+- Percentage distribution of responses generated by each model.
+
+**Sentiment Analytics:**
+
+The dashboard calculates sentiment averages and trends using RoBERTa-scored messages.
+
+**Chart.js Integration:**
+
+Chart.js is used to create an interactive line chart representing average sentiment scores over time.
+
+- X-axis: Message timestamps.
+- Y-axis: Average sentiment score (-1 to +1).
+- Tooltips: Display individual sentiment trend values.
+- Automatic refresh: Dashboard analytics refresh periodically.
+
+### 5. RAG Inspector
+
+The admin dashboard includes a dedicated RAG Inspector for examining the retrieval process.
+
+It provides:
+
+- Preview of retrieved document chunks.
+- Source document metadata.
+- Similarity scores for retrieved chunks.
+- RAG ON/OFF response comparison.
+
+The retrieval preview allows administrators to inspect retrieved information independently of response generation.
+
+The RAG ON/OFF comparison generates separate Gemini responses to examine how retrieved context influences response generation.
+
+## 🔄 Application Workflow
+
+1. User submits a message through the chatbot interface.
+2. FastAPI receives and processes the request.
+3. RoBERTa analyzes the sentiment of the message.
+4. The application checks its safety handling before proceeding with normal retrieval.
+5. The RAG pipeline converts the query into an embedding.
+6. FAISS retrieves the most relevant document chunks.
+7. Retrieved context is supplied to Gemini for response generation.
+8. If Gemini is unavailable, the application uses the local DialoGPT fallback.
+9. The generated response and sentiment information are stored in SQLite.
+10. The chatbot displays the response to the user.
+11. The admin dashboard retrieves stored analytics and visualizes chatbot activity.
+
+## 🗄️ Database
+
+MindSpace uses SQLite to maintain conversation records and analytics data.
+
+The `messages` table stores information including:
+
+- User identifier
+- User message
+- Generated chatbot response
+- Sentiment score
+- Sentiment label
+- Sentiment model
+- Message timestamp
+
+The stored records are used to calculate dashboard statistics, sentiment trends, and response-generation model usage.
+
+##  API Endpoints
+
+| Method | Endpoint | Description |
+|---|---|---|
+| GET | `/` | Serves the chatbot interface |
+| POST | `/chat` | Processes user messages and generates responses |
+| GET | `/admin` | Serves the admin dashboard |
+| GET | `/admin/stats` | Retrieves dashboard analytics |
+| GET | `/admin/rag-preview` | Previews retrieved RAG information |
+| POST | `/admin/rag-compare` | Compares responses with RAG enabled and disabled |
+
+### Chat API Response
+
+The `/chat` endpoint returns relevant response and sentiment information, including:
+
+- `sentiment_score`
+- `sentiment_model`
+- `sentiment_label`
+- `sentiment_probabilities`
+
+##  Installation & Setup
+
+### Prerequisites
+
+- Python
+- VS Code
+- Google Gemini API Key
+
+### 1. Clone the Repository
+
+```bash
+git clone https://github.com/suman2711kumari/ChatBot.git
+cd ChatBot
 ```
 
-Set `GEMINI_API_KEY` in your local `.env`, and confirm your accessible
-`GEMINI_MODEL`.  Visit
-http://127.0.0.1:8000/ for chat, http://127.0.0.1:8000/admin for analytics.
-
-The admin page and stats API are **not password protected**. SQLite stores
-chat messages as plaintext, and Gemini receives messages when enabled.
-**Use fictional data locally**. Do not deploy for real patient use or collect
-private conversations without consent/security/access controls.
-
-## How to enable OPTIONAL RoBERTa sentiment
+### 2. Create a Virtual Environment
 
 ```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+```
+
+### 3. Install Dependencies
+
+Install the core dependencies:
+
+```bash
+python -m pip install -r requirements.txt
+```
+
+Install the additional dependencies for the RAG pipeline and RoBERTa:
+
+```bash
+python -m pip install -r requirements-rag-embeddings.txt
 python -m pip install -r requirements-roberta.txt
 ```
 
-In your local `.env` file, set:
+For the local DialoGPT fallback:
 
-```text
-SENTIMENT_BACKEND=roberta
+```bash
+python -m pip install -r requirements-local.txt
 ```
 
-Start `python main2.py`. RoBERTa runs locally on CPU with pretrained
-`cardiffnlp/twitter-roberta-base-sentiment-latest`. No model training,
-GPU or paid API is required for sentiment inference. The first request
-downloads/loads weights (~500 MB download), and CPU inference may be slow,
-especially with the optional DialoGPT fallback on an 8 GB laptop. For a
-lighter default set `SENTIMENT_BACKEND=vader`.
+### 4. Configure Environment Variables
 
-If RoBERTa can't load/run, that message explicitly falls back to VADER:
-its API output and stored `sentiment_model` indicate the actual backend.
-Model errors also appear in server logs. Normal app startup does not
-download RoBERTa automatically.
+Create a `.env` file in the project root:
 
-### Exactly how the score is calculated
-
-The pretrained transformer encoder represents the whole message using
-learned contextual features. Its classification head produces **three
-logits** for `negative`, `neutral`, and `positive`. Hugging Face's
-`pipeline("text-classification", top_k=None)` applies **Softmax**:
-
-```text
-P(class i) = exp(logit[i]) / sum(exp(all three logits))
-
-sentiment_score = P(positive) - P(negative)
-
-Illustrative probabilities:
-negative=0.80, neutral=0.15, positive=0.05
-sentiment_score = 0.05 - 0.80 = -0.75
+```env
+GEMINI_API_KEY=your_gemini_api_key
+GEMINI_MODEL=your_available_gemini_model
 ```
 
-The chosen class label is the one with maximum probability; its polarity
-score lies in [-1, +1]. Near zero may also mean positive/negative
-uncertainty or mixed sentiment rather than neutral wording. Model outputs
-are not calibrated measures of emotion or mental health. **RoBERTa's
-probability-difference score is not interchangeable with VADER's compound.**
+### 5. Run the Application
 
-`POST /chat` returns `sentiment_score`, `sentiment_model`,
-`sentiment_label` and `sentiment_probabilities` (null for VADER). The
-database stores the score, label and actual sentiment backend per message.
-Existing VADER sentiment records are safely tagged VADER during schema
-migration. Old `depression_score` data is left alone.
-
-### Separate analytics in the admin dashboard
-
-The dashboard's **Sentiment model** dropdown lets you choose which model's
-records feed the average and the trend. It never averages VADER and
-RoBERTa together. If there are no messages scored with the selected
-model in the previous 24h, those metrics are empty. The counts of users,
-messages and response engines still include *all* message records.
-
-The API defaults to the model configured in `.env` or you can select
-`GET /admin/stats?sentiment_model=vader` or
-`GET /admin/stats?sentiment_model=roberta`. The additional
-`sentiment_message_count` indicates how many message scores contributed.
-
-
-### Compare VADER and RoBERTa (optional experiment)
-
-```powershell
-# Lightweight VADER baseline only
-python evaluate_sentiment_threeclass.py --dataset tweet_eval --limit 90
-
-# With RoBERTa (uses cached model weights if available)
-python evaluate_sentiment_threeclass.py --dataset tweet_eval --models roberta --limit 90
-
-# Chat-style, hand-authored examples
-python evaluate_sentiment_threeclass.py --dataset challenges --models roberta
+```bash
+python main2.py
 ```
 
-User-reported results:
+### 6. Access the Application
 
-| Model | TweetEval accuracy (90) | Authored chat examples (36) |
-| --- | ---: | ---: |
-| VADER | 55.56% | 94.44% |
-| RoBERTa (three-class) | 68.89% | 100% |
+| Interface | URL |
+|---|---|
+| Chatbot | http://127.0.0.1:8000/ |
+| Admin Dashboard | http://127.0.0.1:8000/admin |
 
-The authored examples are **not** an independent benchmark. RoBERTa was
-fine-tuned on TweetEval's training set, giving it an in-domain advantage
-on its held-out TweetEval tests. Tweet sentiment differs from emotional
-support conversations. None of these results establishes clinical
-reliability or overall real-world performance.
+## 🧪 Testing
 
-- https://github.com/cardiffnlp/tweeteval
-- https://huggingface.co/cardiffnlp/twitter-roberta-base-sentiment-latest
+Run the test suite using:
 
-## RAG Inspector
-
-The independent `/admin` page includes a RAG Inspector that previews
-retrieved source summaries and similarity scores without a Gemini call
-or conversation logging. The optional RAG ON/OFF comparison performs
-**two Gemini API requests** when explicitly clicked, so it can consume
-free API quota; only use fictional prompts. This does not prove one
-answer is more correct than the other. No reference links are appended
-automatically to chat bubbles.
-
-The safety backstop recognizes some explicit self-harm phrases but is
-**not a validated detector**. It is independent of the sentiment score.
-
-## Tests
-
-```powershell
+```bash
 python -m pip install pytest httpx
 python -m pytest -q tests
 ```
 
-The tests mock Gemini, DialoGPT and optional RoBERTa inference;
-real pretrained model weights are not needed for unit tests. Verify
-a real chat request, dashboard model selector and actual cached model
-on your local Windows laptop before demoing to interviewers.
+The test suite covers application functionality and uses mocked AI inference components where appropriate.
 
+##  References
 
+- [Google Gemini API](https://ai.google.dev/)
+- [Hugging Face RoBERTa Model](https://huggingface.co/cardiffnlp/twitter-roberta-base-sentiment-latest)
+- [Sentence Transformers](https://www.sbert.net/)
+- [FAISS](https://github.com/facebookresearch/faiss)
+- [LangChain](https://python.langchain.com/)
+- [FastAPI](https://fastapi.tiangolo.com/)
+- [Chart.js](https://www.chartjs.org/)
 
-## Two-day interview study focus
+---
 
-For the sentiment classifier, only study **RoBERTa** as the transformer:
-tokenization, transformer encoder and self-attention, classifier logits,
-softmax, and `sentiment_score = P(positive) - P(negative)`. This repo uses
-a pretrained model: **no transformer training or fine-tuning was performed**.
+##  Author
 
-VADER is a fast lexicon-based comparison and an automatic fallback if
-RoBERTa cannot load. You only need its basic definition and why it
-can misread context, not an additional deep-learning tutorial.
+**Suman Kumari**
 
-Gemini generates responses; optional pretrained DialoGPT is the separate
-response-generation fallback. TF-IDF is the default RAG retriever.
+B.Tech | Computer Science & Engineering (AIML)
+
+[GitHub Profile](https://github.com/suman2711kumari)
+
+**MindSpace** | AI • NLP • Retrieval-Augmented Generation
